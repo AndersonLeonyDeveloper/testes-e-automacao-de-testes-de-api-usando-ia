@@ -1,0 +1,27 @@
+{
+  "name": "compras-api",
+  "version": "1.0.0",
+  "description": "API REST para controle de compras com autenticação JWT, banco em memória e documentação Swagger.",
+  "main": "src/server/index.js",
+  "scripts": {
+    "start": "node src/server/index.js",
+    "dev": "node --watch src/server/index.js"
+  },
+  "keywords": [
+    "express",
+    "jwt",
+    "api",
+    "compras",
+    "swagger"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "swagger-ui-express": "^5.0.1"
+  }
+}
