@@ -1,0 +1,341 @@
+# Compras API
+
+API REST em JavaScript (Node.js + Express) para controle de compras. Uma compra é uma lista de produtos e suas quantidades que o usuário paga para levar para casa.
+
+A API oferece cadastro e login de usuários com autenticação **JWT**, consulta de produtos e realização de compras com controle de estoque. Os dados ficam em um **banco em memória** (nada para instalar) e são recriados com dados de teste a cada inicialização.
+
+---
+
+## Sumário
+
+- [Tecnologias](#tecnologias)
+- [Arquitetura em camadas](#arquitetura-em-camadas)
+- [Como instalar e executar](#como-instalar-e-executar)
+- [Variáveis de ambiente](#variáveis-de-ambiente)
+- [Endpoints](#endpoints)
+- [Regras de negócio](#regras-de-negócio)
+- [Formato de erro](#formato-de-erro)
+- [Dados de teste](#dados-de-teste)
+- [Logs](#logs)
+- [URLs importantes](#urls-importantes)
+- [Notas finais](#notas-finais)
+
+---
+
+## Tecnologias
+
+| Pacote | Uso |
+| --- | --- |
+| [express](https://expressjs.com/) 5 | Framework HTTP |
+| [jsonwebtoken](https://github.com/auth0/node-jsonwebtoken) | Geração e validação dos tokens JWT |
+| [bcryptjs](https://github.com/dcodeIO/bcrypt.js) | Hash de senhas (JavaScript puro, sem compilação nativa) |
+| [swagger-ui-express](https://github.com/scottie1984/swagger-ui-express) | Renderização da documentação Swagger |
+
+O logger, o banco em memória e o restante foram escritos sem dependências extras.
+
+## Arquitetura em camadas
+
+```
+compras/
+├── package.json
+├── README.md
+├── logs/                      # criado automaticamente (app.log e error.log)
+└── src/
+    ├── server/                # SERVER: monta o app Express e sobe o servidor HTTP
+    │   ├── app.js
+    │   └── index.js
+    ├── controllers/           # CONTROLLERS: registram rotas + verbos e chamam os services
+    │   ├── healthController.js
+    │   ├── userController.js
+    │   ├── productController.js
+    │   ├── purchaseController.js
+    │   └── docsController.js
+    ├── middlewares/           # MIDDLEWARES: contexto da requisição, logs HTTP, autenticação, erros
+    │   ├── requestContext.js
+    │   ├── requestLogger.js
+    │   ├── authenticate.js
+    │   ├── notFound.js
+    │   └── errorHandler.js
+    ├── services/              # SERVICES: regras de negócio
+    │   ├── userService.js
+    │   ├── tokenService.js
+    │   ├── productService.js
+    │   ├── purchaseService.js
+    │   └── healthService.js
+    ├── models/                # MODELS: entidades e validações
+    │   ├── User.js
+    │   ├── Product.js
+    │   └── Purchase.js
+    ├── repositories/          # REPOSITORIES: acesso ao banco em memória
+    │   ├── userRepository.js
+    │   ├── productRepository.js
+    │   └── purchaseRepository.js
+    ├── database/              # Banco em memória + dados de teste
+    │   ├── memoryDatabase.js
+    │   └── seeds.js
+    ├── docs/
+    │   └── swagger.json       # Especificação OpenAPI 3.0
+    ├── config/
+    │   └── index.js
+    └── utils/
+        ├── logger.js
+        ├── AppError.js
+        └── money.js
+```
+
+Fluxo de uma requisição:
+
+```
+Cliente → Server (app.js) → Middlewares → Controller → Service → Model (validação) → Repository → Banco em memória
+```
+
+As **rotas e verbos são registrados diretamente nos controllers** (cada controller cria seu `express.Router()` com caminhos completos). O `server/app.js` apenas acopla os controllers à aplicação.
+
+## Como instalar e executar
+
+> Tudo é instalado **localmente na pasta do projeto** (`node_modules/`). Não é necessário acesso de administrador nem instalação global de pacotes.
+
+**Pré-requisito:** Node.js 18 ou superior (`node -v` para conferir).
+
+> Se você não tem permissão para instalar o Node.js na máquina, baixe a versão em arquivo compactado (`.tar.gz` para macOS/Linux ou `.zip` para Windows) em <https://nodejs.org/en/download>, extraia em uma pasta do seu usuário e adicione a pasta `bin` ao `PATH` da sessão, por exemplo:
+> `export PATH="$HOME/node/bin:$PATH"`
+
+```bash
+# 1. Entre na pasta do projeto
+cd compras
+
+# 2. Instale as dependências (local, em ./node_modules)
+npm install
+
+# 3. Suba a API
+npm start
+
+# (opcional) modo desenvolvimento: reinicia ao salvar arquivos
+npm run dev
+```
+
+A API sobe em `http://localhost:3000`. Para usar outra porta:
+
+```bash
+PORT=3001 npm start
+```
+
+## Variáveis de ambiente
+
+Todas são opcionais.
+
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `PORT` | `3000` | Porta HTTP |
+| `JWT_SECRET` | `compras-api-segredo-local-de-desenvolvimento` | Segredo para assinar os tokens |
+| `JWT_EXPIRES_IN` | `1h` | Validade do token (ex.: `30m`, `2h`, `1d`) |
+| `LOG_LEVEL` | `debug` | Nível mínimo de log: `debug`, `info`, `warn`, `error` |
+| `LOG_DIR` | `./logs` | Pasta dos arquivos de log |
+| `LOG_CONSOLE` | `true` | `false` desliga os logs no console (arquivos continuam) |
+
+## Endpoints
+
+🔒 = exige header `Authorization: Bearer <token>`
+
+| Método | Rota | Auth | Descrição | Sucesso |
+| --- | --- | --- | --- | --- |
+| GET | `/health` | — | Saúde da API e do banco em memória | 200 |
+| POST | `/users/register` | — | Cadastro de usuário | 201 |
+| POST | `/users/login` | — | Login; retorna o token JWT | 200 |
+| GET | `/users/me` | 🔒 | Dados do usuário autenticado | 200 |
+| GET | `/products` | 🔒 | Lista produtos (filtro opcional `?name=`) | 200 |
+| GET | `/products/:id` | 🔒 | Detalhe de um produto | 200 |
+| POST | `/purchases` | 🔒 | Realiza uma compra | 201 |
+| GET | `/purchases` | 🔒 | Lista as compras do usuário autenticado | 200 |
+| GET | `/purchases/:id` | 🔒 | Detalhe de uma compra do usuário autenticado | 200 |
+| GET | `/api-docs` | — | Swagger UI | 200 |
+| GET | `/api-docs.json` | — | Especificação OpenAPI em JSON | 200 |
+
+### Exemplos
+
+**Cadastro**
+
+```bash
+curl -X POST http://localhost:3000/users/register \
+  -H "Content-Type: application/json" \
+  -d '{"name":"Diego Alves","email":"diego@compras.com","password":"Senha@123"}'
+```
+
+**Login**
+
+```bash
+curl -X POST http://localhost:3000/users/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"ana@compras.com","password":"Senha@123"}'
+```
+
+Resposta:
+
+```json
+{
+  "token": "eyJhbGciOiJIUzI1NiIs...",
+  "type": "Bearer",
+  "expiresIn": "1h",
+  "user": { "id": 1, "name": "Ana Silva", "email": "ana@compras.com", "createdAt": "..." }
+}
+```
+
+**Listar produtos**
+
+```bash
+curl http://localhost:3000/products -H "Authorization: Bearer <token>"
+```
+
+**Realizar compra**
+
+```bash
+curl -X POST http://localhost:3000/purchases \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"items":[{"productId":1,"quantity":2},{"productId":3,"quantity":1}],"paymentMethod":"pix"}'
+```
+
+Resposta (201):
+
+```json
+{
+  "id": 4,
+  "userId": 1,
+  "items": [
+    { "productId": 1, "productName": "Arroz Branco 5kg", "unitPrice": 27.9, "quantity": 2, "subtotal": 55.8 },
+    { "productId": 3, "productName": "Café Torrado 500g", "unitPrice": 18.9, "quantity": 1, "subtotal": 18.9 }
+  ],
+  "total": 74.7,
+  "paymentMethod": "pix",
+  "status": "CONFIRMED",
+  "createdAt": "..."
+}
+```
+
+## Regras de negócio
+
+**Usuário**
+- `name`: obrigatório, mínimo 2 caracteres.
+- `email`: obrigatório, formato válido, único (comparação sem diferenciar maiúsculas/minúsculas; é salvo em minúsculas).
+- `password`: obrigatória, mínimo 6 caracteres; armazenada apenas como hash.
+- Login com e-mail inexistente ou senha errada retorna a mesma mensagem (401), para não revelar quais e-mails existem.
+
+**Compra**
+- `items`: lista com ao menos 1 item; cada item tem `productId` (inteiro > 0) e `quantity` (inteiro de 1 a 100).
+- O mesmo `productId` não pode se repetir na lista.
+- `paymentMethod`: `pix`, `credit_card`, `debit_card` ou `boleto`.
+- Produto inexistente → 404. Estoque insuficiente → 422.
+- A compra é **atômica**: o estoque só é baixado se todos os itens forem válidos.
+- Preço unitário é "congelado" na compra; `subtotal` e `total` são calculados pela API (2 casas decimais).
+- Cada usuário só vê as próprias compras; a compra de outro usuário responde 404.
+
+**Códigos de status usados:** 200, 201, 400, 401, 404, 409, 413, 422, 500, 503.
+
+## Formato de erro
+
+Todos os erros seguem o mesmo formato:
+
+```json
+{
+  "error": {
+    "status": 400,
+    "message": "Dados de compra inválidos.",
+    "requestId": "7b1f0c7e-1d1a-4b8f-9d61-1d2f4c1a9b10",
+    "details": [
+      { "field": "items[0].quantity", "message": "quantity deve ser um inteiro entre 1 e 100." }
+    ]
+  }
+}
+```
+
+`details` aparece apenas quando há informações adicionais (erros de validação por campo, dados de estoque etc.). O `requestId` também volta no header `X-Request-Id` e serve para localizar a requisição nos logs.
+
+## Dados de teste
+
+Carregados automaticamente a cada inicialização (`src/database/seeds.js`).
+
+### Usuários (senha de todos: `Senha@123`)
+
+| id | Nome | E-mail |
+| --- | --- | --- |
+| 1 | Ana Silva | ana@compras.com |
+| 2 | Bruno Souza | bruno@compras.com |
+| 3 | Carla Lima | carla@compras.com |
+
+### Produtos
+
+| id | Nome | Preço | Estoque |
+| --- | --- | --- | --- |
+| 1 | Arroz Branco 5kg | 27.90 | 100 |
+| 2 | Feijão Carioca 1kg | 8.49 | 150 |
+| 3 | Café Torrado 500g | 18.90 | 80 |
+| 4 | Leite Integral 1L | 5.29 | 200 |
+| 5 | Açúcar Refinado 1kg | 4.99 | 120 |
+| 6 | Azeite Extra Virgem 500ml | 39.90 | 40 |
+| 7 | Detergente 500ml | 2.79 | 300 |
+| 8 | Sabão em Pó 1,6kg | 21.50 | 60 |
+| 9 | Papel Higiênico 12 rolos | 19.90 | 70 |
+| 10 | Chocolate ao Leite 90g | 7.50 | **0** (sem estoque) |
+| 11 | Biscoito Recheado 130g | 3.29 | **2** (estoque baixo) |
+
+Os produtos 10 e 11 existem para facilitar testes de estoque insuficiente e de valor limite.
+
+### Compras
+
+| id | Usuário | Itens | Pagamento | Total |
+| --- | --- | --- | --- | --- |
+| 1 | Ana (1) | 2× Arroz, 1× Café | pix | 74.70 |
+| 2 | Ana (1) | 6× Leite | credit_card | 31.74 |
+| 3 | Bruno (2) | 1× Azeite, 3× Detergente, 1× Papel Higiênico | boleto | 68.17 |
+
+A Carla (3) não tem compras, o que é útil para testar listagem vazia.
+
+## Logs
+
+Os logs são gerados **por camada** (`server`, `controller`, `middleware`, `service`, `model`, `repository`, `database`) e gravados em:
+
+| Arquivo | Conteúdo |
+| --- | --- |
+| `logs/app.log` | Todos os eventos, em JSON (uma linha por evento) |
+| `logs/error.log` | Apenas eventos de nível `error` |
+| console | Versão legível dos mesmos eventos |
+
+Exemplo de linha:
+
+```json
+{"timestamp":"2026-12-01T22:40:10.123Z","level":"warn","layer":"service","component":"PurchaseService","requestId":"254cd241-...","message":"Compra recusada: estoque insuficiente","meta":{"userId":1,"productId":10,"requested":1,"available":0}}
+```
+
+- Todo evento de uma mesma requisição carrega o mesmo `requestId`, em todas as camadas. Você pode enviar o seu próprio no header `X-Request-Id`.
+- Campos sensíveis (`password`, `token`, `authorization`, `secret`, `passwordHash`) são substituídos por `[OCULTO]`.
+
+Consultas úteis:
+
+```bash
+# Tudo o que aconteceu em uma requisição
+grep '<requestId>' logs/app.log
+
+# Somente a camada de serviço
+grep '"layer":"service"' logs/app.log
+
+# Avisos e erros
+grep -E '"level":"(warn|error)"' logs/app.log
+```
+
+## URLs importantes
+
+| Recurso | URL |
+| --- | --- |
+| API | http://localhost:3000 |
+| Health check | http://localhost:3000/health |
+| Swagger UI | http://localhost:3000/api-docs |
+| OpenAPI (JSON) | http://localhost:3000/api-docs.json |
+
+## Notas finais
+
+- **Banco em memória:** tudo o que for criado (usuários, compras, baixas de estoque) se perde ao reiniciar a API. Isso é intencional: cada execução começa com os mesmos dados de teste.
+- **Testes automatizados:** não foram incluídos, conforme combinado. Para facilitar a criação deles:
+  - `src/server/app.js` exporta `createApp()` sem chamar `listen()`, pronto para uso com ferramentas como o Supertest;
+  - `src/database/memoryDatabase.js` exporta `reset()`, que restaura os dados de teste entre cenários.
+- **Swagger:** para chamar rotas protegidas, faça login, clique em **Authorize** e cole apenas o token (sem `Bearer`).
+- **Segurança:** o `JWT_SECRET` padrão serve apenas para estudo local. Em qualquer outro ambiente, defina um segredo próprio.
