@@ -17,6 +17,7 @@ A API oferece cadastro e login de usuários com autenticação **JWT**, consulta
 - [Formato de erro](#formato-de-erro)
 - [Dados de teste](#dados-de-teste)
 - [Logs](#logs)
+- [Testes automatizados](#testes-automatizados)
 - [URLs importantes](#urls-importantes)
 - [Notas finais](#notas-finais)
 
@@ -322,6 +323,90 @@ grep '"layer":"service"' logs/app.log
 grep -E '"level":"(warn|error)"' logs/app.log
 ```
 
+## Testes automatizados
+
+A suíte em `test/` automatiza as 27 verificações de JSON Schema da API: uma por operação (verbo + endpoint) e status code documentado no Swagger. Cada teste envia a requisição e confere, com asserções do Chai:
+
+- o status code esperado;
+- o `Content-Type: application/json`;
+- se o corpo da resposta segue o JSON Schema que o `src/docs/swagger.json` documenta para aquele status.
+
+O CT02 (`GET /health` → 503) fica como **pendente**, porque esse status não pode ser provocado por requisição.
+
+### Ferramentas
+
+| Pacote | Uso |
+| --- | --- |
+| [mocha](https://mochajs.org/) | Escrita e execução dos testes |
+| [chai](https://www.chaijs.com/) + [chai-json-schema](https://github.com/chaijs/chai-json-schema) | Asserções, incluindo `expect(body).to.be.jsonSchema(schema)` |
+| [supertest](https://github.com/ladjs/supertest) | Envio das requisições HTTP |
+| [dotenv](https://github.com/motdotla/dotenv) | Leitura das variáveis do `.env` |
+| [mochawesome](https://github.com/adamgruber/mochawesome) | Relatório HTML |
+
+### Estrutura
+
+```
+compras/
+├── .env                         # ambiente e dados sensíveis (não versionado)
+├── .env.example                 # modelo do .env
+├── .mocharc.json                # configuração do Mocha e do Mochawesome
+└── test/
+    ├── fixtures/                # dados de teste em JSON
+    │   ├── usuarios.json
+    │   ├── produtos.json
+    │   └── compras.json
+    ├── helpers/                 # funções reutilizáveis
+    │   ├── api.js               # enviar(): faz a requisição e guarda os dados para o relatório
+    │   ├── auth.js              # obterToken(): login com cache do token
+    │   ├── schema.js            # schemaDaResposta(): extrai e resolve o schema do Swagger
+    │   ├── contrato.js          # validarContrato(): asserções de status, Content-Type e schema
+    │   ├── dados.js             # emailUnico(): e-mails únicos para cadastros
+    │   └── hooks.js             # confere o .env e se a API está de pé antes da suíte
+    ├── health/health.test.js                 # CT01, CT02
+    ├── usuarios/cadastro.test.js             # CT03 a CT05
+    ├── usuarios/login.test.js                # CT06 a CT08
+    ├── usuarios/me.test.js                   # CT09, CT10
+    ├── produtos/listarProdutos.test.js       # CT11, CT12
+    ├── produtos/buscarProduto.test.js        # CT13 a CT16
+    ├── compras/realizarCompra.test.js        # CT17 a CT21
+    ├── compras/listarCompras.test.js         # CT22, CT23
+    └── compras/buscarCompra.test.js          # CT24 a CT27
+```
+
+### Como executar
+
+1. Instale as dependências (inclui as de teste): `npm install`
+2. Crie o `.env` a partir do modelo, se ainda não existir: `cp .env.example .env`
+3. Em um terminal, suba a API: `npm start`
+4. Em outro terminal, rode os testes:
+
+| Comando | O que executa |
+| --- | --- |
+| `npm test` | Todos os testes, com relatório Mochawesome |
+| `npm run test:health` | Só o módulo health |
+| `npm run test:usuarios` | Só o módulo usuários |
+| `npm run test:produtos` | Só o módulo produtos |
+| `npm run test:compras` | Só o módulo compras |
+| `npm run test:console` | Todos os testes, só com saída no terminal (sem relatório) |
+
+### Variáveis do `.env`
+
+| Variável | Descrição | Exemplo |
+| --- | --- | --- |
+| `BASE_URL` | URL da API testada | `http://localhost:3000` |
+| `TEST_USER_EMAIL` | E-mail de um usuário de teste já cadastrado | `ana@compras.com` |
+| `TEST_USER_PASSWORD` | Senha desse usuário | `Senha@123` |
+| `NEW_USER_PASSWORD` | Senha usada nos cadastros feitos pelos testes | `Senha@123` |
+
+### Relatório
+
+O relatório HTML é gerado em `relatorios/mochawesome/relatorio-testes-api.html` (arquivo único, abre direto no navegador). Cada teste traz, como contexto, a requisição enviada (token mascarado), o JSON Schema esperado e o JSON recebido. A pasta não é versionada.
+
+### Observações
+
+- Os testes rodam contra a API em execução. Como o banco é em memória, cada execução cria 1 usuário novo e 1 compra da Ana (baixando 1 unidade do estoque do produto 5). Reinicie a API para voltar aos dados originais.
+- Os testes dependem dos dados de teste da seção [Dados de teste](#dados-de-teste): produto 1 existente, produto 10 sem estoque e compra 1 pertencente à Ana.
+
 ## URLs importantes
 
 | Recurso | URL |
@@ -334,8 +419,6 @@ grep -E '"level":"(warn|error)"' logs/app.log
 ## Notas finais
 
 - **Banco em memória:** tudo o que for criado (usuários, compras, baixas de estoque) se perde ao reiniciar a API. Isso é intencional: cada execução começa com os mesmos dados de teste.
-- **Testes automatizados:** não foram incluídos, conforme combinado. Para facilitar a criação deles:
-  - `src/server/app.js` exporta `createApp()` sem chamar `listen()`, pronto para uso com ferramentas como o Supertest;
-  - `src/database/memoryDatabase.js` exporta `reset()`, que restaura os dados de teste entre cenários.
+- **Testes automatizados:** ver a seção [Testes automatizados](#testes-automatizados). `src/server/app.js` exporta `createApp()` e `src/database/memoryDatabase.js` exporta `reset()`, caso você queira rodar testes sem subir o servidor ou restaurar os dados entre cenários.
 - **Swagger:** para chamar rotas protegidas, faça login, clique em **Authorize** e cole apenas o token (sem `Bearer`).
 - **Segurança:** o `JWT_SECRET` padrão serve apenas para estudo local. Em qualquer outro ambiente, defina um segredo próprio.

@@ -1,0 +1,15 @@
+{
+  "require": ["dotenv/config", "test/helpers/hooks.js"],
+  "timeout": 10000,
+  "reporter": "mochawesome",
+  "reporter-option": [
+    "reportDir=relatorios/mochawesome",
+    "reportFilename=relatorio-testes-api",
+    "reportTitle=Compras API - Testes de JSON Schema",
+    "reportPageTitle=Compras API - Testes automatizados",
+    "charts=true",
+    "inline=true",
+    "overwrite=true",
+    "showPassed=true"
+  ]
+}
