@@ -1,0 +1,78 @@
+name: Testes de API - Compras
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:            # permite rodar manualmente pela aba Actions
+
+jobs:
+  testes-api:
+    name: Testes de JSON Schema (Mocha + Chai)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10         # rede de segurança: mata o job se travar
+
+    defaults:
+      run:
+        working-directory: compras
+
+    # Substitui o .env, que não vai para o GitHub
+    env:
+      PORT: 3000
+      BASE_URL: http://localhost:3000
+      TEST_USER_EMAIL: ana@compras.com
+      TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      NEW_USER_PASSWORD: ${{ secrets.NEW_USER_PASSWORD }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      LOG_CONSOLE: 'false'
+      SCARF_ANALYTICS: 'false'  # desliga a telemetria do pacote @scarf/scarf na instalação
+
+    steps:
+      - name: 1) Clonar o repositório
+        uses: actions/checkout@v4
+
+      - name: Instalar o Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: compras/package-lock.json
+
+      - name: 2) Instalar as dependências
+        run: npm ci
+
+      - name: 3) Iniciar a API em segundo plano
+        run: npm start > api.log 2>&1 &
+
+      - name: 4) Health check - aguardar a API ficar pronta
+        run: |
+          for tentativa in $(seq 1 30); do
+            if curl -sf "$BASE_URL/health" > /dev/null; then
+              echo "API pronta na tentativa $tentativa"
+              exit 0
+            fi
+            echo "Tentativa $tentativa/30: API ainda não respondeu, aguardando 2 s..."
+            sleep 2
+          done
+          echo "A API não subiu em 60 s. Log da API:"
+          cat api.log
+          exit 1
+
+      - name: 5) Executar os testes
+        run: npm test
+
+      - name: 6) Publicar o relatório Mochawesome
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorio-mochawesome
+          path: compras/relatorios/mochawesome/
+          retention-days: 14
+
+      - name: Publicar o log da API (só quando falhar)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: log-da-api
+          path: compras/api.log
