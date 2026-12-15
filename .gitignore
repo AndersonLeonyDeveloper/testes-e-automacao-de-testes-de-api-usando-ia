@@ -2,5 +2,6 @@
 !/compras/
 !/.gitignore
 !/.claude/
+!/.github/
 /.claude/settings.local.json
 .DS_Store
