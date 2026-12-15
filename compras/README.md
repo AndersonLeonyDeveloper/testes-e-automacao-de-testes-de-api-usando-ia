@@ -121,6 +121,16 @@ A API sobe em `http://localhost:3000`. Para usar outra porta:
 PORT=3001 npm start
 ```
 
+### Registro de pacotes (`.npmrc`)
+
+O projeto tem um arquivo `compras/.npmrc` com a linha `registry=https://registry.npmjs.org/`. Ele define de onde o npm baixa os pacotes **só para esta pasta**, com prioridade sobre a configuração global da máquina.
+
+- `registry.npmjs.org` é o **registro público oficial do npm**, o padrão de qualquer instalação do npm.
+- Em máquinas corporativas, a configuração global costuma apontar para um registro interno da empresa, acessível só pela rede dela. Sem o `.npmrc`, o `package-lock.json` gravaria endereços desse registro interno, e quem não tem acesso a ele (outras pessoas, ou um servidor de CI como o GitHub Actions) não conseguiria instalar as dependências.
+- Com o `.npmrc`, o `package-lock.json` aponta sempre para o registro público, e o `npm install` / `npm ci` funciona em qualquer máquina.
+
+Se o `npm install` travar, confira a rede: ele precisa alcançar `https://registry.npmjs.org/` (em algumas redes corporativas, isso depende de estar ou não na VPN).
+
 ## Variáveis de ambiente
 
 Todas são opcionais.
