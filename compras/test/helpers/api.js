@@ -1,4 +1,5 @@
 const supertest = require('supertest');
+const { mascarar } = require('./mascarar');
 
 const BASE_URL = process.env.BASE_URL;
 
@@ -26,7 +27,13 @@ async function enviar({ metodo, rota, token, corpo }) {
   }
 
   const resposta = await requisicao;
-  resposta.requisicao = { metodo, url: `${BASE_URL}${rota}`, headers, corpo: corpo ?? null };
+  // Descrição usada só no relatório: senhas e tokens do corpo são mascarados
+  resposta.requisicao = {
+    metodo,
+    url: `${BASE_URL}${rota}`,
+    headers,
+    corpo: corpo === undefined ? null : mascarar(corpo),
+  };
   return resposta;
 }
 
