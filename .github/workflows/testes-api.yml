@@ -25,7 +25,7 @@ jobs:
       TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
       NEW_USER_PASSWORD: ${{ secrets.NEW_USER_PASSWORD }}
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
-      LOG_CONSOLE: 'false'
+      LOG_CONSOLE: "false"
 
     steps:
       - name: 1) Clonar o projeto
@@ -61,3 +61,15 @@ jobs:
       # Se algum teste falhar, o "npm test" termina com erro e a pipeline falha
       - name: 5) Executar os testes
         run: npm test
+
+      - name: 6) Publicar relatório Mochawesome
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: relatorio-testes-api
+          path: compras/relatorios/mochawesome
+          if-no-files-found: ignore
+
+      - name: Log da API em caso de falha
+        if: failure()
+        run: cat api.log || true
