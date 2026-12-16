@@ -1,0 +1,63 @@
+# Pipeline dos testes automatizados da API de Compras (Express + Mocha/Chai)
+name: Testes de API - Compras
+
+# Gatilho: pull request aberto para a main, ou atualizado depois de aberto
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  testes-api:
+    name: Testes automatizados da API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    defaults:
+      run:
+        working-directory: compras
+
+    # Variáveis usadas pela API e pelos testes (substituem o .env, que não vai para o GitHub)
+    env:
+      PORT: 3000
+      BASE_URL: http://localhost:3000
+      TEST_USER_EMAIL: ana@compras.com
+      TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      NEW_USER_PASSWORD: ${{ secrets.NEW_USER_PASSWORD }}
+      JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      LOG_CONSOLE: 'false'
+
+    steps:
+      - name: 1) Clonar o projeto
+        uses: actions/checkout@v6
+
+      - name: 2a) Instalar o Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: compras/package-lock.json
+
+      - name: 2b) Instalar as dependências
+        run: npm ci
+
+      - name: 3) Iniciar a API
+        run: npm start > api.log 2>&1 &
+
+      - name: 4) Conferir a cada 1 segundo se a API está de pé (/health)
+        run: |
+          for tentativa in $(seq 1 60); do
+            if curl -sf "$BASE_URL/health" > /dev/null; then
+              echo "API de pé na tentativa $tentativa"
+              exit 0
+            fi
+            echo "Tentativa $tentativa/60: API ainda não respondeu"
+            sleep 1
+          done
+          echo "A API não ficou de pé em 60 s. Log da API:"
+          cat api.log
+          exit 1
+
+      # Se algum teste falhar, o "npm test" termina com erro e a pipeline falha
+      - name: 5) Executar os testes
+        run: npm test
