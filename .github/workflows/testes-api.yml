@@ -1,75 +1,137 @@
 # Pipeline dos testes automatizados da API de Compras (Express + Mocha/Chai)
+# Os comentários (linhas que começam com "#") são ignorados pelo GitHub Actions.
+
+# Nome do workflow, exibido na aba "Actions" do GitHub
 name: Testes de API - Compras
 
-# Gatilho: pull request aberto para a main, ou atualizado depois de aberto
+# "on" define os GATILHOS: em que situações o pipeline roda
 on:
+  # Roda em eventos de pull request (e não em push direto)...
   pull_request:
+    # ...somente quando o pull request tem a main como destino
     branches: [main]
+    # Tipos de evento: PR aberto, PR atualizado com novos commits e PR reaberto
     types: [opened, synchronize, reopened]
 
+# Lista de jobs (blocos de trabalho) do workflow; aqui há apenas um
 jobs:
+  # Identificador interno do job (nome livre, sem espaços)
   testes-api:
+    # Nome do job exibido no GitHub; é também o nome da verificação obrigatória na
+    # regra de proteção da main. Se mudar este nome, atualize a regra (Settings > Rules)
     name: Testes automatizados da API
+    # Máquina onde o job roda: um Ubuntu novo, criado só para esta execução e descartado no fim
     runs-on: ubuntu-latest
+    # Tempo máximo do job; se passar de 10 minutos, o GitHub cancela (evita travar por horas)
     timeout-minutes: 10
 
+    # Valores padrão aplicados aos passos deste job
     defaults:
+      # Padrões para os passos do tipo "run" (comandos de terminal)
       run:
+        # Os comandos rodam dentro da pasta "compras", onde está o package.json do projeto
         working-directory: compras
 
-    # Variáveis usadas pela API e pelos testes (substituem o .env, que não vai para o GitHub)
+    # Variáveis de ambiente disponíveis em todos os passos (substituem o .env, que não vai para o GitHub)
     env:
+      # Porta em que a API vai subir
       PORT: 3000
+      # Endereço da API usado pelos testes e pelo health check
       BASE_URL: http://localhost:3000
+      # E-mail do usuário de teste (não é segredo, fica escrito aqui mesmo)
       TEST_USER_EMAIL: ana@compras.com
+      # Senha do usuário de teste, lida dos Secrets do repositório (criptografada e oculta nos logs)
       TEST_USER_PASSWORD: ${{ secrets.TEST_USER_PASSWORD }}
+      # Senha usada nos cadastros de usuários novos feitos pelos testes, também vinda dos Secrets
       NEW_USER_PASSWORD: ${{ secrets.NEW_USER_PASSWORD }}
+      # Chave que a API usa para assinar e validar os tokens JWT, vinda dos Secrets
       JWT_SECRET: ${{ secrets.JWT_SECRET }}
+      # Desliga os logs da API no console, deixando a saída do pipeline mais limpa
       LOG_CONSOLE: "false"
 
+    # Lista de passos, executados em ordem; se um falhar, os seguintes não rodam (salvo os que têm "if")
     steps:
+      # Nome do passo, exibido na tela da execução
       - name: 1) Clonar o projeto
+        # Action oficial do GitHub que baixa o código do repositório para a máquina (versão principal 6)
         uses: actions/checkout@v6
 
+      # Passo que prepara o Node.js na máquina
       - name: 2a) Instalar o Node.js
+        # Action oficial que instala o Node.js (versão principal 6)
         uses: actions/setup-node@v6
+        # Parâmetros passados para a action
         with:
+          # Versão do Node.js a instalar
           node-version: 24
+          # Guarda os pacotes baixados do npm entre execuções, para instalar mais rápido nas próximas
           cache: npm
+          # Arquivo usado para saber se o cache ainda vale (se o lock mudar, o cache é refeito)
           cache-dependency-path: compras/package-lock.json
 
+      # Passo que instala as dependências do projeto
       - name: 2b) Instalar as dependências
+        # Instala exatamente as versões do package-lock.json; falha se o lock estiver fora de sincronia
         run: npm ci
 
+      # Passo que sobe a API para os testes usarem
       - name: 3) Iniciar a API
+        # Inicia a API; "> api.log 2>&1" grava toda a saída (normal e de erro) no arquivo api.log;
+        # o "&" final deixa a API rodando em segundo plano, para o pipeline seguir ao próximo passo
         run: npm start > api.log 2>&1 &
 
+      # Passo que espera a API ficar pronta antes de testar
       - name: 4) Conferir a cada 1 segundo se a API está de pé (/health)
+        # O "|" permite escrever um script de várias linhas
         run: |
+          # Repete o bloco até 60 vezes, com a variável "tentativa" valendo de 1 a 60
           for tentativa in $(seq 1 60); do
+            # Chama o /health; -s silencia o progresso, -f faz o curl falhar se o status for de erro (>= 400);
+            # "> /dev/null" descarta o corpo da resposta, pois só importa se deu certo ou não
             if curl -sf "$BASE_URL/health" > /dev/null; then
+              # Se respondeu com sucesso, mostra em qual tentativa a API ficou de pé...
               echo "API de pé na tentativa $tentativa"
+              # ...e encerra o passo com sucesso (código 0)
               exit 0
+            # Fim do "if"
             fi
+            # Se não respondeu, avisa no log da execução
             echo "Tentativa $tentativa/60: API ainda não respondeu"
+            # Espera 1 segundo antes da próxima tentativa
             sleep 1
+          # Fim do laço "for"
           done
+          # Se chegou aqui, as 60 tentativas (60 s) se esgotaram
           echo "A API não ficou de pé em 60 s. Log da API:"
+          # Mostra o log da API, para ajudar a descobrir por que ela não subiu
           cat api.log
+          # Encerra o passo com erro (código diferente de 0), o que faz o pipeline falhar
           exit 1
 
-      # Se algum teste falhar, o "npm test" termina com erro e a pipeline falha
+      # Passo que executa a suíte de testes; se algum teste falhar, o "npm test" termina com erro,
+      # o pipeline falha e a regra de proteção da main impede o merge
       - name: 5) Executar os testes
+        # Roda o script "test" do package.json (Mocha + Chai, com relatório Mochawesome)
         run: npm test
 
+      # Passo que salva o relatório HTML dos testes para download
       - name: 6) Publicar relatório Mochawesome
+        # Executa SEMPRE, mesmo se um passo anterior falhou (é quando o relatório mais interessa)
         if: always()
+        # Action oficial que salva arquivos da execução como "artifact" (download na página da execução)
         uses: actions/upload-artifact@v6
+        # Parâmetros da action
         with:
+          # Nome do artifact, como aparece na lista de downloads
           name: relatorio-testes-api
+          # Pasta a salvar; começa com "compras/" porque o working-directory não vale para passos "uses"
           path: compras/relatorios/mochawesome
+          # Se o relatório não existir (pipeline falhou antes dos testes), não envia nada e não gera aviso
           if-no-files-found: ignore
 
+      # Passo extra para ajudar a investigar falhas
       - name: Log da API em caso de falha
+        # Executa SOMENTE se algum passo anterior falhou
         if: failure()
+        # Mostra o log da API na tela da execução; "|| true" evita erro caso o arquivo não exista
         run: cat api.log || true
