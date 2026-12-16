@@ -426,6 +426,8 @@ Todo pull request para a `main` executa automaticamente os testes automatizados 
 
 **Arquivo do pipeline:** [`.github/workflows/testes-api.yml`](../.github/workflows/testes-api.yml), na raiz do repositório, com cada linha comentada.
 
+**Guia completo:** o [Guia didático do pipeline](docs/guia-pipeline-github-actions.md) explica como ele foi construído, passo a passo, com as decisões tomadas, perguntas frequentes e pontos de atenção.
+
 **Quando roda:** ao abrir um pull request para a `main`, a cada novo push na branch do PR e ao reabrir o PR.
 
 **O que faz, em ordem:**
