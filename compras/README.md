@@ -1,5 +1,7 @@
 # Compras API
 
+[![Testes de API - Compras](https://github.com/AndersonLeonyDeveloper/testes-e-automacao-de-testes-de-api-usando-ia/actions/workflows/testes-api.yml/badge.svg?event=pull_request)](https://github.com/AndersonLeonyDeveloper/testes-e-automacao-de-testes-de-api-usando-ia/actions/workflows/testes-api.yml)
+
 API REST em JavaScript (Node.js + Express) para controle de compras. Uma compra é uma lista de produtos e suas quantidades que o usuário paga para levar para casa.
 
 A API oferece cadastro e login de usuários com autenticação **JWT**, consulta de produtos e realização de compras com controle de estoque. Os dados ficam em um **banco em memória** (nada para instalar) e são recriados com dados de teste a cada inicialização.
@@ -18,6 +20,7 @@ A API oferece cadastro e login de usuários com autenticação **JWT**, consulta
 - [Dados de teste](#dados-de-teste)
 - [Logs](#logs)
 - [Testes automatizados](#testes-automatizados)
+- [Integração contínua (GitHub Actions)](#integração-contínua-github-actions)
 - [URLs importantes](#urls-importantes)
 - [Notas finais](#notas-finais)
 
@@ -416,6 +419,29 @@ O relatório HTML é gerado em `relatorios/mochawesome/relatorio-testes-api.html
 
 - Os testes rodam contra a API em execução. Como o banco é em memória, cada execução cria 1 usuário novo e 1 compra da Ana (baixando 1 unidade do estoque do produto 5). Reinicie a API para voltar aos dados originais.
 - Os testes dependem dos dados de teste da seção [Dados de teste](#dados-de-teste): produto 1 existente, produto 10 sem estoque e compra 1 pertencente à Ana.
+
+## Integração contínua (GitHub Actions)
+
+Todo pull request para a `main` executa automaticamente os testes automatizados da API no GitHub Actions, e o merge só é liberado quando eles passam. O selo no topo deste README mostra o resultado da execução mais recente.
+
+**Arquivo do pipeline:** [`.github/workflows/testes-api.yml`](../.github/workflows/testes-api.yml), na raiz do repositório, com cada linha comentada.
+
+**Quando roda:** ao abrir um pull request para a `main`, a cada novo push na branch do PR e ao reabrir o PR.
+
+**O que faz, em ordem:**
+
+1. Clona o projeto.
+2. Instala o Node.js 24 e as dependências com `npm ci`.
+3. Inicia a API em segundo plano.
+4. Consulta `GET /health` a cada 1 segundo, por até 60 segundos, até a API responder.
+5. Executa os testes com `npm test`.
+6. Publica o relatório Mochawesome como artifact, mesmo quando os testes falham, e mostra o log da API quando algo dá errado.
+
+**O que impede o merge:** uma regra de proteção (ruleset) da `main` exige que a verificação **Testes automatizados da API** termine com sucesso e que toda mudança passe por pull request.
+
+**Configuração necessária no repositório:** os Secrets `TEST_USER_PASSWORD`, `NEW_USER_PASSWORD` e `JWT_SECRET`, em *Settings → Secrets and variables → Actions*. A URL da API e o e-mail do usuário de teste ficam no próprio workflow.
+
+**Onde ver o resultado:** na aba **Actions** do repositório, ou na caixa de verificações do pull request. O relatório fica para download em **Artifacts**, na página de cada execução. Senhas e tokens aparecem mascarados no relatório.
 
 ## URLs importantes
 
